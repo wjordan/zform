@@ -1,6 +1,6 @@
 # zform
 
-A structure-aware lossless compressor and queryable archive format for logs, event streams, telemetry, and structured binary files, available as a CLI and a Rust library.
+A structure-aware lossless compressor with a schema-free, queryable archive format, available as a CLI and a Rust library. Instead of matching flat byte windows, it infers an input's structure and compiles small decoding programs into the archive, preserving exact byte-for-byte roundtrips while keeping data searchable in place.
 
 ### Archive Size
 
