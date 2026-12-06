@@ -2511,29 +2511,40 @@ impl<'a> BlockRows<'a> {
         mut f: impl FnMut(usize, &[u8]) -> Result<()>,
     ) -> Result<()> {
         // Marks cost a copy of the cursors each; a reader of many rows reads most cells anyway.
-        let marks = match rows.len() <= 64 {
+        let marks = match rows.len() <= 256 {
             true => {
+                // One mark per run of consecutive rows: the run is then read straight through,
+                // and each skip, which can cost as much as the model's paths, is taken once.
                 let (mut marks, mut read) = (Vec::new(), Vec::new());
-                for &r in rows {
-                    self.seek(r, budget)?;
+                let mut at = 0;
+                while at < rows.len() {
+                    let start = rows[at];
+                    let n = rows[at..]
+                        .iter()
+                        .zip(start..)
+                        .take_while(|(r, s)| **r == *s)
+                        .count();
+                    self.seek(start, budget)?;
                     let m = self.recon.mark();
-                    self.seek(r + 1, budget)?;
+                    self.seek(start + n, budget)?;
                     read.push((m.0.clone(), self.recon.mark().0));
-                    marks.push(m);
+                    marks.push((start, m));
+                    at += n;
                 }
                 self.ctx.read_only(read);
                 marks
             }
             false => Vec::new(),
         };
-        let mut marks = marks.into_iter();
+        let mut marks = marks.into_iter().peekable();
         let mut rec = Vec::new();
         for &r in rows {
-            match marks.next() {
-                Some(m) => {
+            match marks.next_if(|m| m.0 == r) {
+                Some((_, m)) => {
                     self.recon.reset(m);
                     self.next = r;
                 }
+                // Within a run the cursor is already at `r`.
                 None => self.seek(r, budget)?,
             }
             rec.clear();
